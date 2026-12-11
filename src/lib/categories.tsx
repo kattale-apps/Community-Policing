@@ -4,11 +4,45 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { BUILTIN_CATEGORIES, type CategoryDef } from "@/convex/lib/categories";
+import { useLang } from "@/lib/i18n";
 
 export { BUILTIN_CATEGORIES, type CategoryDef };
 
 const CACHE_KEY = "cp-categories-v1";
 const BUILTIN_EMOJI = new Map(BUILTIN_CATEGORIES.map(c => [c.key, c.emoji]));
+const BUILTIN_LABEL = new Map(BUILTIN_CATEGORIES.map(c => [c.key, c.label]));
+
+// Luganda names for the built-in categories: [short name under the picture, formal name on police screens].
+// TODO(translation): native-speaker review. Categories an admin adds or renames keep the admin's wording in every language.
+const LG_NAMES: Record<string, [string, string]> = {
+  illegal_dumping: ["Kasasiro", "Okusuula kasasiro awatakkirizibwa"],
+  wetland_encroachment: ["Entobazi", "Okwesenza mu ntobazi / okuzijjuza"],
+  illegal_logging: ["Okutema emiti", "Okutema emiti mu bumenyi bw'amateeka"],
+  bush_burning: ["Okwokya ensiko", "Okwokya ensiko / amanda mu bumenyi bw'amateeka"],
+  water_pollution: ["Okwonoona amazzi", "Okwonoona amazzi"],
+  air_pollution: ["Okwonoona empewo", "Okwonoona empewo"],
+  sand_mining: ["Okusima omusenyu", "Okusima omusenyu / amayinja mu bumenyi bw'amateeka"],
+  wildlife_poaching: ["Okuyigga ensolo", "Okuyigga n'okutunda ensolo z'omu nsiko mu bumenyi bw'amateeka"],
+  robbery: ["Obunyazi", "Obunyazi"],
+  assault: ["Okukuba omuntu", "Okulumba omuntu"],
+  child_abuse: ["Okutulugunya abaana", "Okutulugunya abaana"],
+  other: ["Ebirala", "Ebirala"],
+  illegal_fishing: ["Okuvuba okumenya amateeka", "Okuvuba mu bumenyi bw'amateeka"],
+  noise_pollution: ["Oluyoogaano", "Okwonoona n'oluyoogaano"],
+  plastic_bags: ["Kaveera", "Kaveera ezaawerebwa"],
+  theft: ["Obubbi", "Obubbi"],
+  domestic_violence: ["Ffujjo mu maka", "Obutabanguko mu maka"],
+  sexual_violence: ["Okukabasanya", "Emisango gy'okukabasanya"],
+  accident: ["Akabenje", "Akabenje k'oku luguudo"],
+  crop_theft: ["Okubba ebirime", "Okubba ebirime"],
+  livestock_theft: ["Okubba ebisolo", "Okubba ebisolo by'awaka"],
+  drugs: ["Ebiragalalagala", "Ebiragalalagala"],
+  suspicious_activity: ["Ekyekengerwa", "Ebikolwa ebyekengerwa"],
+  land_property_dispute: ["Ettaka", "Enkaayana z'ettaka / ebintu"],
+  fire: ["Omuliro", "Omuliro"],
+  arson: ["Okukoleeza omuliro", "Okukoleeza omuliro mu bugenderevu"],
+  terrorism: ["Obutujju", "Obutujju / okutiisatiisa kwa bbomu"],
+};
 
 function readCache(): CategoryDef[] | null {
   try {
@@ -25,6 +59,7 @@ function readCache(): CategoryDef[] | null {
  * admin-added categories still show when the app is reopened without a connection.
  */
 export function useCategories() {
+  const { lang } = useLang();
   const live: CategoryDef[] | undefined = useQuery(api.categories.list, {});
   const [cached, setCached] = useState<CategoryDef[] | null>(null);
   useEffect(() => { setCached(readCache()); }, []);
@@ -37,15 +72,21 @@ export function useCategories() {
     // byKey includes hidden categories so older reports still get their names.
     const byKey = new Map(all.map(c => [c.key, c]));
     const shown = all.filter(c => c.active);
+    // A built-in category the admin has not renamed gets its name in the chosen language.
+    const translated = (c: CategoryDef | undefined) => lang === "lg" && c?.builtin && BUILTIN_LABEL.get(c.key) === c.label ? LG_NAMES[c.key] : undefined;
+    const fallback = (key: string) => key.replace(/_/g, " ");
+    const name = (c: CategoryDef) => translated(c)?.[0] ?? c.label;
     return {
+      // `all`, `main`, `more` and `byKey` hold the stored names (what admins edit); show names with name(), label() or formal().
       all,
       main: shown.filter(c => c.main),
       more: shown.filter(c => !c.main),
       byKey,
-      label: (key: string) => byKey.get(key)?.label ?? key.replace(/_/g, " "),
-      formal: (key: string) => { const c = byKey.get(key); return c?.formal ?? c?.label ?? key.replace(/_/g, " "); },
+      name,
+      label: (key: string) => { const c = byKey.get(key); return c ? name(c) : fallback(key); },
+      formal: (key: string) => { const c = byKey.get(key); return translated(c)?.[1] ?? c?.formal ?? c?.label ?? fallback(key); },
     };
-  }, [all]);
+  }, [all, lang]);
 }
 
 // Small drawings for crimes with no clear emoji on older phones.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLang } from "@/lib/i18n";
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
@@ -16,6 +17,7 @@ export default function InstallApp() {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [help, setHelp] = useState(false);
   const [ios, setIos] = useState(false);
+  const { t } = useLang();
 
   useEffect(() => {
     const installed = window.matchMedia("(display-mode: standalone)").matches
@@ -45,16 +47,16 @@ export default function InstallApp() {
   }
 
   return <div className="flex flex-col items-center gap-2 px-4 pt-2 print:hidden">
-    {help && <div role="dialog" aria-label="Install COMPOLI" className="w-64 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg">
-      <p className="font-semibold text-[#102a43]">Add COMPOLI to your home screen</p>
+    {help && <div role="dialog" aria-label={t.installDialog} className="w-64 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg">
+      <p className="font-semibold text-[#102a43]">{t.installTitle}</p>
       {ios
-        ? <p className="mt-1">In Safari, tap the Share button <span aria-hidden="true">⬆️</span>, then <strong>Add to Home Screen</strong>.</p>
-        : <p className="mt-1">Open the browser menu <span aria-hidden="true">⋮</span>, then tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>}
-      <button onClick={() => setHelp(false)} className="mt-2 text-slate-500 underline">Not now</button>
+        ? <p className="mt-1">{t.installIos}</p>
+        : <p className="mt-1">{t.installAndroid}</p>}
+      <button onClick={() => setHelp(false)} className="mt-2 text-slate-500 underline">{t.notNow}</button>
     </div>}
-    <button onClick={() => void install()} aria-label="Download the COMPOLI app"
+    <button onClick={() => void install()} aria-label={t.downloadApp}
       className="flex min-h-9 items-center gap-1.5 rounded-full border border-slate-300 bg-white/90 px-3 text-xs font-semibold text-[#102a43] shadow-sm backdrop-blur hover:bg-white">
-      <span aria-hidden="true">📲</span>Get app
+      <span aria-hidden="true">📲</span>{t.getApp}
     </button>
   </div>;
 }

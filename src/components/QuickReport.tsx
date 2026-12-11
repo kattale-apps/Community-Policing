@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
-import { copy, type Language } from "@/lib/i18n";
+import { LanguageToggle, fill, useLang } from "@/lib/i18n";
 import { CategoryIcon, useCategories } from "@/lib/categories";
 import { compressImage, isNativeApp, onRestoredPhoto, takeNativePhoto } from "@/lib/media";
 
@@ -36,7 +36,7 @@ async function hashDeviceId() {
 }
 
 export default function QuickReport() {
-  const [language, setLanguage] = useState<Language>("en");
+  const { t, speechLang } = useLang();
   const [category, setCategory] = useState<Category | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [description, setDescription] = useState("");
@@ -76,7 +76,7 @@ export default function QuickReport() {
   async function takePhoto() {
     if (!isNativeApp()) { fileInput.current?.click(); return; }
     try { const photo = await takeNativePhoto(); if (photo) addFiles([photo]); }
-    catch (e) { setError(errorMessage(e, "Could not open the camera.")); }
+    catch (e) { setError(errorMessage(e, t.cameraFailed)); }
   }
   // A photo taken just before Android closed the app comes back here when it reopens.
   useEffect(() => onRestoredPhoto(photo => addFiles([photo])), []);
@@ -88,7 +88,6 @@ export default function QuickReport() {
     return () => urls.forEach(u => u && URL.revokeObjectURL(u));
   }, [files]);
   const recorder = useRef<MediaRecorder | null>(null);
-  const t = copy[language];
   const cats = useCategories();
 
   useEffect(() => {
@@ -124,7 +123,7 @@ export default function QuickReport() {
       setResult(created);
       window.history.replaceState({}, "", `/track?code=${encodeURIComponent(created.trackingCode)}`);
     } catch (e) {
-      const message = errorMessage(e, "Could not send");
+      const message = errorMessage(e, t.sendFailed);
       if (pending && (!navigator.onLine || /network|fetch|upload failed|connection/i.test(message))) {
         try { await queueReport(pending); setWaiting(true); } catch { setError(message); }
       } else setError(message);
@@ -164,31 +163,31 @@ export default function QuickReport() {
       rec.ondataavailable = event => chunks.push(event.data);
       rec.onstop = () => { setVoice(new Blob(chunks, { type: rec.mimeType || "audio/webm" })); stream.getTracks().forEach(track => track.stop()); };
       recorder.current = rec; rec.start(); setRecording(true);
-    } catch { setError("Microphone permission is unavailable."); }
+    } catch { setError(t.micUnavailable); }
   }
 
   if (result) return <main className="min-h-screen bg-[#102a43] p-6 text-center text-white flex flex-col items-center justify-center">
     <div className="text-7xl" aria-hidden="true">✅</div><p className="mt-6 text-xl">{t.submitted}</p>
     <p className="mt-3 text-4xl font-black tracking-widest sm:text-6xl">{result.trackingCode}</p>
-    <p className="mt-2 text-sm text-slate-300">Write this code down to follow up your report.</p>
+    <p className="mt-2 text-sm text-slate-300">{t.writeCodeDown}</p>
     <a className="mt-6 flex min-h-14 items-center justify-center rounded-2xl bg-white px-8 text-lg font-bold text-[#102a43]" href={`/track?code=${result.trackingCode}`}>📋 {t.track}</a>
-    <a className="mt-3 flex min-h-12 items-center justify-center rounded-2xl border border-white/40 px-6 font-semibold text-white" href="/">🏠 Home</a>
+    <a className="mt-3 flex min-h-12 items-center justify-center rounded-2xl border border-white/40 px-6 font-semibold text-white" href="/">🏠 {t.home}</a>
   </main>;
 
 
-  const speak = (text: string) => { try { window.speechSynthesis?.cancel(); window.speechSynthesis?.speak(new SpeechSynthesisUtterance(text)); } catch { /* no speech */ } };
+  const speak = (text: string) => { try { window.speechSynthesis?.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = speechLang; window.speechSynthesis?.speak(u); } catch { /* no speech */ } };
   // One Skip style on every step.
   const SkipButton = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="mt-4 min-h-14 w-full rounded-2xl border-2 border-[#176b87] bg-white text-lg font-bold text-[#176b87] hover:bg-cyan-50">{t.skip} →</button>;
   const hasDescription = Boolean(description.trim() || voice);
   const thumbs = files.length ? <div className="mt-3 flex flex-wrap justify-center gap-2">{files.map((f, i) => <div key={i} className="relative h-20 w-20 overflow-hidden rounded-xl border-2 border-white bg-slate-200 shadow">
-    {f.type.startsWith("video/") ? <video src={previews[i]} muted playsInline className="h-full w-full object-cover" /> : previews[i] ? <img src={previews[i]} alt={`Attachment ${i + 1}`} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-2xl">📎</span>}
-    <button onClick={() => setFiles(old => old.filter((_, j) => j !== i))} aria-label={`Remove attachment ${i + 1}`} className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-xs font-bold text-white">✕</button>
+    {f.type.startsWith("video/") ? <video src={previews[i]} muted playsInline className="h-full w-full object-cover" /> : previews[i] ? <img src={previews[i]} alt={fill(t.attachmentN, { n: i + 1 })} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-2xl">📎</span>}
+    <button onClick={() => setFiles(old => old.filter((_, j) => j !== i))} aria-label={fill(t.removeAttachmentN, { n: i + 1 })} className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-xs font-bold text-white">✕</button>
   </div>)}</div> : null;
-  const Dots = () => <div className="flex items-center gap-2" aria-label={`Step ${step} of 3`}>{[1, 2, 3].map(n => <span key={n} className={`h-2.5 w-8 rounded-full ${n <= step ? "bg-[#176b87]" : "bg-slate-300"}`} />)}</div>;
+  const Dots = () => <div className="flex items-center gap-2" aria-label={fill(t.stepOf, { n: step })}>{[1, 2, 3].map(n => <span key={n} className={`h-2.5 w-8 rounded-full ${n <= step ? "bg-[#176b87]" : "bg-slate-300"}`} />)}</div>;
   const header = <div className="flex items-center justify-between gap-3">
-    {step > 1 ? <button onClick={() => setStep(step === 3 ? 2 : 1)} className="min-h-12 rounded-xl bg-[#176b87] px-4 text-lg font-bold text-white shadow hover:bg-[#125670]" aria-label="Back">←</button> : <span aria-hidden="true" />}
+    {step > 1 ? <button onClick={() => setStep(step === 3 ? 2 : 1)} className="min-h-12 rounded-xl bg-[#176b87] px-4 text-lg font-bold text-white shadow hover:bg-[#125670]" aria-label={t.back}>←</button> : <span aria-hidden="true" />}
     <Dots />
-    <button className="min-h-12 rounded-xl border px-3 font-bold" onClick={() => setLanguage(language === "en" ? "lg" : "en")}>🌐 {language === "en" ? "EN" : "LG"}</button>
+    <LanguageToggle className="min-h-12" />
   </div>;
 
   return <div className="mx-auto max-w-xl px-4 py-5 pb-10">
@@ -221,12 +220,12 @@ export default function QuickReport() {
     </>}
 
     {step === 2 && <>
-      <h2 className="mt-6 flex items-center justify-center gap-2 text-center text-2xl font-black">❓ {t.whatHappened} <button onClick={() => speak(t.whatHappened)} aria-label="Read aloud" className="text-2xl">🔊</button></h2>
+      <h2 className="mt-6 flex items-center justify-center gap-2 text-center text-2xl font-black">❓ {t.whatHappened} <button onClick={() => speak(t.whatHappened)} aria-label={t.readAloud} className="text-2xl">🔊</button></h2>
       {(() => {
         const tile = (c: (typeof cats.all)[number]) => <button key={c.key} aria-pressed={category === c.key}
-          onClick={() => { setCategory(c.key); speak(c.label); setStep(3); }}
+          onClick={() => { setCategory(c.key); speak(cats.name(c)); setStep(3); }}
           className={`flex min-h-24 flex-col items-center justify-center rounded-2xl border-2 px-1 ${c.group === "environment" ? "bg-emerald-50" : "bg-white"} ${category === c.key ? "border-[#176b87] ring-4 ring-cyan-200" : c.group === "environment" ? "border-emerald-300" : "border-slate-300"}`}>
-          <CategoryIcon cat={c} size="lg" /><span className="mt-1 text-center text-xs font-semibold leading-tight text-slate-700">{c.label}</span></button>;
+          <CategoryIcon cat={c} size="lg" /><span className="mt-1 text-center text-xs font-semibold leading-tight text-slate-700">{cats.name(c)}</span></button>;
         const moreOpen = showMore || cats.more.some(c => c.key === category);
         return <>
           <div className="mt-5 grid grid-cols-3 gap-3">{cats.main.map(tile)}</div>
@@ -238,7 +237,7 @@ export default function QuickReport() {
     </>}
 
     {step === 3 && <>
-      <h2 className="mt-4 flex items-center justify-center gap-2 text-center text-2xl font-black">🗣️ {t.describe} <button onClick={() => speak(t.describe)} aria-label="Read aloud" className="text-2xl">🔊</button></h2>
+      <h2 className="mt-4 flex items-center justify-center gap-2 text-center text-2xl font-black">🗣️ {t.describe} <button onClick={() => speak(t.describe)} aria-label={t.readAloud} className="text-2xl">🔊</button></h2>
       <div className="mt-3 flex justify-center gap-3 text-sm text-slate-700">
         <span>{files.length ? `📷 ✅ ${files.length}` : "📷 —"}</span><span>{category ? <><CategoryIcon cat={cats.byKey.get(category)} size="sm" /> ✅</> : "❓ —"}</span>
       </div>
@@ -256,14 +255,14 @@ export default function QuickReport() {
         <p className="font-bold">{position ? `📍 ${t.gpsOk} (±${Math.round(position.accuracyM)} m)` : gpsFailed ? `📍 ${t.gpsFailed}` : `📍 ${t.gpsWaiting}`}</p>
         {gpsFailed && <label className="mt-2 block text-sm">{t.chooseStation}<select value={stationId} onChange={e => setStationId(e.target.value)} className="mt-2 min-h-12 w-full rounded-xl border bg-white p-2"><option value="">—</option>{[...new Set((stations ?? []).map(s => s.district))].sort().map(d => <optgroup key={d} label={d}>{stations?.filter(s => s.district === d).map(s => <option key={s._id} value={s._id}>{s.name}</option>)}</optgroup>)}</select></label>}
       </div>
-      {signedInCitizen && <label className="mt-3 flex items-start gap-2 rounded-xl bg-white p-3 text-sm"><input type="checkbox" checked={shareIdentity} onChange={e => setShareIdentity(e.target.checked)} className="mt-1 h-5 w-5" /><span>Share my name and phone with police<span className="block text-xs text-slate-500">Otherwise you stay anonymous. Replies still reach <a href="/citizen" className="underline">My account</a>.</span></span></label>}
+      {signedInCitizen && <label className="mt-3 flex items-start gap-2 rounded-xl bg-white p-3 text-sm"><input type="checkbox" checked={shareIdentity} onChange={e => setShareIdentity(e.target.checked)} className="mt-1 h-5 w-5" /><span>{t.shareIdentity}<span className="block text-xs text-slate-500">{t.shareIdentityHint} <a href="/citizen" className="underline">{t.myAccount}</a>.</span></span></label>}
       {(!category || !hasDescription) && <p className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold leading-snug text-amber-900">⚠️ {t.unsupportedWarn}</p>}
       {waiting && <p className="mt-3 rounded-xl bg-amber-100 p-3 font-bold">🕓 {t.waiting}</p>}
       {error && <p role="alert" className="mt-3 rounded-xl bg-red-100 p-3 text-red-800">{error}</p>}
-      <button disabled={sending || recording || (!position && !stationId)} onClick={() => void submit()} className="mt-3 min-h-14 w-full rounded-2xl bg-[#102a43] text-xl font-black text-white disabled:opacity-50">{sending ? "…" : `📤 ${t.send}`}</button>
+      <button disabled={sending || recording || (!position && !stationId)} onClick={() => void submit()} className="mt-3 min-h-14 w-full rounded-2xl bg-[#102a43] text-xl font-black text-white disabled:opacity-50">{sending ? "…" : `📤 ${t.sendReport}`}</button>
     </>}
 
     <p className="mt-6 text-center text-xs text-slate-500">{t.anonNote}</p>
-    {step === 1 && <p className="mt-2 text-center text-xs text-slate-500"><a href="/stations" className="font-bold underline">Find a police station</a> · <a href="/citizen" className="font-bold underline">My account</a> · <a href="/police/login" className="font-bold underline">Officer Sign In</a></p>}
+    {step === 1 && <p className="mt-2 text-center text-xs text-slate-500"><a href="/stations" className="font-bold underline">{t.findStation}</a> · <a href="/citizen" className="font-bold underline">{t.myAccount}</a> · <a href="/police/login" className="font-bold underline">{t.officerSignIn}</a></p>}
   </div>;
 }
